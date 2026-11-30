@@ -2,6 +2,8 @@ import argparse
 from dataclasses import asdict
 from http.server import ThreadingHTTPServer
 
+from acoustic import service as acoustic
+from acoustic import store as acoustic_store
 from cue_service import Problem, database, fields, initialize, json_handler, text
 from desk import issue, merge, requests, shifts
 from handover import archive
@@ -28,7 +30,7 @@ def _status_query(data):
 def make_desk_handler(db_path, link):
     with database(db_path) as db:
         initialize(db, (revisions.SCHEMA, shifts.SCHEMA, requests.SCHEMA, issue.SCHEMA,
-                        merge.SCHEMA, observations.SCHEMA, archive.SCHEMA))
+                        merge.SCHEMA, observations.SCHEMA, archive.SCHEMA, acoustic_store.SCHEMA))
 
     def dispatch(method, path, data):
         with database(db_path) as db:
@@ -59,6 +61,8 @@ def make_desk_handler(db_path, link):
                 case 'GET', '/books':
                     book_id, = fields(data, 'book_id')
                     return 200, read_book(db, book_id)
+                case 'POST', '/acoustic':
+                    return acoustic.handle(db, link, data)
                 case _:
                     raise Problem(404, 'unknown_route')
 

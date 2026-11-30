@@ -180,6 +180,51 @@ class Scene:
         return expect(self.call('desk', query('/books', book_id=book_id)), status)
 
 
+def acoustic_call(scene, **body):
+    return scene.call('desk', '/acoustic', body)
+
+
+def acoustic_ok(scene, expected_status=200, **body):
+    status, body = acoustic_call(scene, **body)
+    if status != expected_status:
+        raise AssertionError(f'Expected HTTP {expected_status}, received {status}: {body}')
+    return body
+
+
+def acoustic_scenario(scene):
+    a, b = scene.issue('A', 'A'), scene.issue('B', 'B')
+    scene.deliver(a)
+    scene.deliver(b)
+    scene.ring(a, 5)
+    scene.ring(b, 7)
+    acoustic_ok(scene, action='open', shift_id='S1', zones={'ZA': ['A'], 'ZAB': ['A', 'B']})
+    acoustic_ok(scene, action='observe', shift_id='S1', piece_id='Pwide', zone='ZAB', tone_id='bell', positions=[3, 9])
+    ambiguous = acoustic_ok(scene, action='inspect', shift_id='S1')
+    acoustic_ok(scene, action='observe', shift_id='S1', piece_id='Pnarrow', zone='ZA', tone_id='bell', positions=[4, 6])
+    decided = acoustic_ok(scene, action='inspect', shift_id='S1')
+    seal = acoustic_ok(scene, action='seal', shift_id='S1', request_id='K1')
+    book = acoustic_ok(scene, action='read', shift_id='S1', book_id=seal['book_id'])
+    scenario(
+        'v9.acoustic_determined_first',
+        {'originals': {'A': 5, 'B': 7}, 'zones': {'ZA': ['A'], 'ZAB': ['A', 'B']},
+         'pieces': {'Pwide': {'zone': 'ZAB', 'positions': [3, 9]},
+                    'Pnarrow': {'zone': 'ZA', 'positions': [4, 6]}}},
+        {'wide_only_can_seal': False, 'wide_only_closeable': [], 'wide_only_reason': 'ambiguous',
+         'both_closeable': [['Pnarrow', 'order:issue-A'], ['Pwide', 'order:issue-B']],
+         'book_orders': ['order:issue-A', 'order:issue-B']},
+        {'wide_only_can_seal': ambiguous['can_seal'], 'wide_only_closeable':
+            [[e['piece_id'], e['order_id']] for e in ambiguous['closeable_entries']],
+         'wide_only_reason': ambiguous['unassigned_pieces'][0]['reason'],
+         'both_closeable': [[e['piece_id'], e['order_id']] for e in decided['closeable_entries']],
+         'book_orders': [e['order_id'] for e in book['entries']]},
+        {'sources': {'order:issue-A': 'Pnarrow', 'order:issue-B': 'Pwide'}, 'can_seal_before': False},
+        {'sources': {e['order_id']: e['source']['piece_id'] for e in book['entries']},
+         'can_seal_before': ambiguous['can_seal']},
+        ['acoustic/model.py', 'acoustic/service.py', 'acoustic/store.py', 'desk/http.py'],
+        '宽片单独时对甲乙两台都可听、不能分辨出处，不得强配；窄片只可听甲台，锁定了甲的唯一对证，于是甲、乙各自确定，'
+        '先来先占不会抢走甲片的对证。结册后出处可查。')
+
+
 def main():
     with Scene() as scene:
         scene.open_shift()
@@ -212,6 +257,9 @@ def main():
                   'edition': replay['edition_id']},
                  ['desk/merge.py', 'terminal/disposition.py', 'reconciliation/status.py', 'handover/entries.py'],
                  '甲在链路断开前已提交一次，乙旧单在退出后才投递。只有甲的原执应被归给两个提示并入册一次。')
+    with Scene() as scene:
+        scene.open_shift()
+        acoustic_scenario(scene)
 
 
 if __name__ == '__main__':
