@@ -1,0 +1,15 @@
+{
+  "edition_id": "E1",
+  "signs": [
+    {"sign_id": "S-A", "title": "榆桥老照片"},
+    {"sign_id": "S-B", "title": "榆桥街巷图"},
+    {"sign_id": "S-C", "title": "渡口模型"}
+  ],
+  "tones": [{"tone_id": "bell", "source": "hall-chime/v1"}],
+  "cues": [
+    {"cue_id": "A", "sign_id": "S-A", "tone_id": "bell", "label": "讲解开始"},
+    {"cue_id": "B", "sign_id": "S-B", "tone_id": "bell", "label": "讲解开始"},
+    {"cue_id": "C", "sign_id": "S-C", "tone_id": "bell", "label": "讲解开始"}
+  ],
+  "pairs": [["A", "B"]]
+}
